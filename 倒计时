@@ -1,0 +1,226 @@
+package com.rebirth
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContent {
+            RebirthApp()
+        }
+    }
+}
+
+@Composable
+fun RebirthApp() {
+    var showSplash by remember { mutableStateOf(true) }
+    LaunchedEffect(Unit) {
+        delay(1800)
+        showSplash = false
+    }
+    if (showSplash) {
+        SplashScreen()
+    } else {
+        CountdownScreen()
+    }
+}
+
+@Composable
+fun SplashScreen() {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color(0xFF121212)),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = "Rise again, stronger than ever.",
+            color = Color(0xFFF4E04D),
+            fontSize = 24.sp
+        )
+    }
+}
+
+@Composable
+fun CountdownScreen() {
+    var input by remember { mutableStateOf("") }
+    var isCounting by remember { mutableStateOf(false) }
+    var hoursLeft by remember { mutableStateOf(0) }
+    var minutesLeft by remember { mutableStateOf(0) }
+    var secondsLeft by remember { mutableStateOf(0) }
+    val focusManager = LocalFocusManager.current
+
+    LaunchedEffect(isCounting, hoursLeft, minutesLeft, secondsLeft) {
+        if (isCounting && (hoursLeft > 0 || minutesLeft > 0 || secondsLeft > 0)) {
+            delay(1000)
+            if (secondsLeft > 0) {
+                secondsLeft--
+            } else if (minutesLeft > 0) {
+                minutesLeft--
+                secondsLeft = 59
+            } else if (hoursLeft > 0) {
+                hoursLeft--
+                minutesLeft = 59
+                secondsLeft = 59
+            }
+        } else if (isCounting) {
+            isCounting = false
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(32.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        OutlinedTextField(
+            value = input,
+            onValueChange = {
+                if (it.length <= 4 && (it.isEmpty() || it.all { ch -> ch.isDigit() })) {
+                    input = it
+                }
+            },
+            label = { Text("输入小时数 (1-5000)") },
+            enabled = !isCounting,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            singleLine = true,
+            modifier = Modifier
+                .fillMaxWidth()
+        )
+        Spacer(modifier = Modifier.height(24.dp))
+        Button(
+            onClick = {
+                val hours = input.toIntOrNull() ?: 0
+                if (hours in 1..5000) {
+                    hoursLeft = hours
+                    minutesLeft = 0
+                    secondsLeft = 0
+                    isCounting = true
+                    focusManager.clearFocus()
+                }
+            },
+            enabled = !isCounting && (input.toIntOrNull() in 1..5000),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text("开始倒计时")
+        }
+        Spacer(modifier = Modifier.height(32.dp))
+        Text(
+            text = String.format("%02d:%02d:%02d", hoursLeft, minutesLeft, secondsLeft),
+            fontSize = 48.sp,
+            color = Color(0xFF1DD1A1)
+        )
+        if (!isCounting && (hoursLeft != 0 || minutesLeft != 0 || secondsLeft != 0)) {
+            Spacer(modifier = Modifier.height(16.dp))
+            Button(
+                onClick = {
+                    input = ""
+                    hoursLeft = 0
+                    minutesLeft = 0
+                    secondsLeft = 0
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("重置")
+            }
+        }
+    }
+}
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.rebirth">
+    <application
+        android:label="Rebirth"
+        android:theme="@style/Theme.Material3.DayNight.NoActionBar">
+        <activity android:name=".MainActivity"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>
+plugins {
+    id 'com.android.application'
+    id 'org.jetbrains.kotlin.android'
+}
+
+android {
+    namespace 'com.rebirth'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId "com.rebirth"
+        minSdk 23
+        targetSdk 34
+        versionCode 1
+        versionName "1.0"
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+        }
+    }
+    buildFeatures {
+        compose true
+    }
+    composeOptions {
+        kotlinCompilerExtensionVersion '1.5.10'
+    }
+}
+
+dependencies {
+    implementation "androidx.core:core-ktx:1.12.0"
+    implementation "androidx.activity:activity-compose:1.8.2"
+    implementation "androidx.compose.material3:material3:1.2.0"
+}
+name: Build APK
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: 17
+
+      - name: Build with Gradle
+        run: ./gradlew assembleRelease
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: rebirth-apk
+          path: app/build/outputs/apk/release/app-release.apk
+          
